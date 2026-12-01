@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include "Button.h"
 #include "esp_err.h"
-const char *TAG = "Button";
+static const char *TAG = "Button";
 esp_err_t button_init(custom_button_t *btn) {
     if (btn == NULL) {
         ESP_LOGE(TAG, "ボタンポインタがNULLです");

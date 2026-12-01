@@ -1,7 +1,85 @@
-#include <stdio.h>
 #include "Joystick.h"
+#include "esp_log.h"
 
-void func(void)
+static const char *TAG = "Joystick";
+
+/**
+ * @brief ADC1の共有ハンドル
+ */
+static adc_oneshot_unit_handle_t s_adc1_handle = NULL;
+
+esp_err_t joystick_init(joystick_config_t *cfg)
 {
+    if (cfg == NULL) {
+        ESP_LOGE(TAG, "ジョイスティック設定ポインタがNULLです");
+        return ESP_ERR_INVALID_ARG;
+    }
 
+    if (s_adc1_handle == NULL) {
+        adc_oneshot_unit_init_cfg_t init_config = {
+            .unit_id = ADC_UNIT_1,
+            .ulp_mode = ADC_ULP_MODE_DISABLE,
+        };
+        esp_err_t ret = adc_oneshot_new_unit(&init_config, &s_adc1_handle);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "ADC1の初期化に失敗しました: %s", esp_err_to_name(ret));
+            s_adc1_handle = NULL;
+            return ret;
+        }
+        ESP_LOGI(TAG, "ADC1のハンドルを作成しました");
+    }
+
+    adc_oneshot_chan_cfg_t chan_config = {
+        .atten = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_12,
+    };
+    esp_err_t ret = adc_oneshot_config_channel(s_adc1_handle, cfg->channel, &chan_config);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "ADC1 CH%dの設定に失敗しました: %s", cfg->channel, esp_err_to_name(ret));
+        return ret;
+    }
+
+    cfg->adc_handle = s_adc1_handle;
+    ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
+    return ESP_OK;
 }
+
+esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)
+{
+    if (cfgs == NULL || num_channels == 0) {
+        ESP_LOGE(TAG, "引数が不正です");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    ESP_LOGI(TAG, "複数ジョイスティック(%u ch)の初期化を開始します", (unsigned)num_channels);
+    for (size_t i = 0; i < num_channels; i++) {
+        esp_err_t ret = joystick_init(&cfgs[i]);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "ジョイスティック[%u]の初期化に失敗しました: %s",
+                     (unsigned)i, esp_err_to_name(ret));
+            return ret;
+        }
+    }
+    ESP_LOGI(TAG, "複数ジョイスティックの初期化が完了しました");
+    return ESP_OK;
+}
+
+esp_err_t joystick_read_raw(joystick_config_t *cfg)
+{
+    if (cfg == NULL || cfg->adc_handle == NULL) {
+        ESP_LOGE(TAG, "ジョイスティックが未初期化です");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    int raw = 0;
+    esp_err_t ret = adc_oneshot_read(cfg->adc_handle, cfg->channel, &raw);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "ADCチャンネル%dの読み取りに失敗しました: %s",
+                 cfg->channel, esp_err_to_name(ret));
+        return ret;
+    }
+
+    cfg->val = raw;
+    return ESP_OK;
+}
+
