@@ -30,5 +30,5 @@ dependencies:
 direct_dependencies:
 - espressif/button
 manifest_hash: a2a6165bc9f31140516060554a4fba941aa4c993618aac875f23eec5c6cba451
-target: esp32
+target: esp32s3
 version: 3.0.0

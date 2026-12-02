@@ -7,6 +7,7 @@ extern "C" {
 #include <stddef.h>
 #include "esp_err.h"
 #include "esp_adc/adc_oneshot.h"
+#include "soc/adc_channel.h"
 
 /**
  * @brief 各ジョイスティック軸の個別設定情報をまとめる構造体

@@ -70,7 +70,21 @@ esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)
     ESP_LOGI(TAG, "複数ジョイスティックの初期化が完了しました");
     return ESP_OK;
 }
+esp_err_t joysticks_read_raw(joystick_config_t *cfgs, size_t num_channels)
+{
+    if (cfgs == NULL || num_channels == 0) {
+        ESP_LOGE(TAG, "引数が不正です");
+        return ESP_ERR_INVALID_ARG;
+    }
 
+    for (int i = 0; i < num_channels; i++) {
+        esp_err_t ret = joystick_read_raw(&cfgs[i]);
+        if (ret != ESP_OK) {
+            return ret;
+        }
+    }
+    return ESP_OK;
+}  
 esp_err_t joystick_read_raw(joystick_config_t *cfg)
 {
     if (cfg == NULL || cfg->adc_handle == NULL) {
