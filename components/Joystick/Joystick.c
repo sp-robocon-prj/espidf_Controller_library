@@ -41,6 +41,13 @@ esp_err_t joystick_init(joystick_config_t *cfg)
 
     cfg->adc_handle = s_adc1_handle;
     ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
+    esp_err_t read_ret = adc_oneshot_read(cfg->adc_handle, cfg->channel, &cfg->center_val);
+    if (read_ret != ESP_OK) {
+        ESP_LOGE(TAG, "ジョイスティックのニュートラル値の読み取りに失敗しました: %s", esp_err_to_name(read_ret));
+        return read_ret;
+    }
+    cfg->deadzone_min = cfg->center_val - 100;
+    cfg->deadzone_max = cfg->center_val + 100;
     return ESP_OK;
 }
 
@@ -78,7 +85,11 @@ esp_err_t joystick_read_raw(joystick_config_t *cfg)
                  cfg->channel, esp_err_to_name(ret));
         return ret;
     }
-
+    if (raw < cfg->deadzone_min) {
+        raw = 2047; //4095/2　中央値
+    } else if (raw > cfg->deadzone_max) {
+        raw = 2047; //4095/2　中央値
+    }
     cfg->val = raw;
     return ESP_OK;
 }

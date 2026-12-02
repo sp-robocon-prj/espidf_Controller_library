@@ -30,12 +30,18 @@ void action_button2_press_down(void *arg,void *btn)
 }
 
 custom_button_t Buttons[BUTTON_NUM] = {
-    {GPIO_NUM_23, BUTTON_PRESS_DOWN, 0, action_button1_press},
-    {GPIO_NUM_23, BUTTON_PRESS_UP, 0, action_button1_press}
+    {GPIO_NUM_43, BUTTON_PRESS_DOWN, 0, action_button1_press},
+    {GPIO_NUM_43, BUTTON_PRESS_UP, 0, action_button1_press}
+};
+
+joystick_config_t Joysticks[2] = {
+    {ADC_CHANNEL_0}, // X軸
+    {ADC_CHANNEL_3}  // Y軸
 };
 
 void app_main(void)
 {
     gpio_set_direction(GPIO_NUM_21, GPIO_MODE_OUTPUT);
     buttons_init(Buttons, BUTTON_NUM);
+    
 }

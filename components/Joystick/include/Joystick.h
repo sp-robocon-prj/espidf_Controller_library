@@ -13,9 +13,9 @@ extern "C" {
  */
 typedef struct {
     adc_channel_t channel;                 ///< ジョイスティックのADCチャンネル (ADC_UNIT_1)
-    int center_val;                        ///< ジョイスティックのニュートラル中央値
-    int val_min;                           ///< ジョイスティックの最小値
-    int val_max;                           ///< ジョイスティックの最大値
+    int center_val;                        ///< ジョイスティックのニュートラル中央値(初回起動時に計測した値)
+    int deadzone_min;                      ///< ジョイスティックのデッドゾーンの最小値
+    int deadzone_max;                      ///< ジョイスティックのデッドゾーンの最大値
     int val;                               ///< ジョイスティックの現在の値
     adc_oneshot_unit_handle_t adc_handle;  ///< ADC1ハンドル (初期化時に自動設定)
 } joystick_config_t;
@@ -36,8 +36,17 @@ esp_err_t joystick_init(joystick_config_t *cfg);
  * @param num_channels 初期化するチャンネル数
  * @return esp_err_t ESP_OK: 成功, その他: 失敗
  */
+ 
 esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels);
 
+/**
+ * @brief 複数のジョイスティック軸のADC生値を一括で読み取り、cfgs[i].val に反映する
+ *
+ * @param cfgs 読み取るジョイスティック設定構造体配列へのポインタ
+ * @param num_channels 読み取るチャンネル数
+ * @return esp_err_t ESP_OK: 成功, その他: 失敗
+ */
+esp_err_t joysticks_read_raw(joystick_config_t *cfgs, size_t num_channels);
 /**
  * @brief ジョイスティック軸のADC生値を読み取り、cfg->val に反映する
  *
