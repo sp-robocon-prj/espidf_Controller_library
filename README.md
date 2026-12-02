@@ -1,0 +1,132 @@
+# espidf_Controller_library
+
+コントローラー用の**ボタン**と**ジョイスティック**の初期設定・読み取りを簡略化するための ESP-IDF コンポーネントライブラリです。
+動作例は [main/main.c](main/main.c) を参照してください。
+
+## 構成
+
+```text
+.
+├── components/
+│   ├── Button/      # ボタン入力コンポーネント (espressif/button ラッパー)
+│   └── Joystick/    # ジョイスティック入力コンポーネント (ADC1 oneshot)
+└── main/
+    └── main.c       # 使用例
+```
+
+---
+
+## ボタンライブラリー (`Button`)
+
+`espressif/button`（`^4.2.3`）をラップし、配列定義だけで複数ボタンの初期化とイベントコールバック登録をまとめて行えるライブラリです。
+初期状態でチャタリング対策が含まれています。
+
+### 構造体 (`custom_button_t`)
+
+| メンバ | 型 | 説明 |
+| --- | --- | --- |
+| `gpio_num` | `gpio_num_t` | 使用する GPIO ピン番号 |
+| `button_type` | `button_event_t` | 監視するイベント（例: `BUTTON_PRESS_DOWN`, `BUTTON_PRESS_UP`） |
+| `active_level` | `uint8_t` | ボタン押下時の論理レベル（`0`: プルアップ / Low で押下、`1`: High で押下） |
+| `cb` | `button_cb_t` | イベント発生時に呼ばれるコールバック関数 |
+
+### API
+
+- `esp_err_t button_init(custom_button_t *btn)`
+  単一のボタンを初期化し、コールバックを登録します。
+- `esp_err_t buttons_init(custom_button_t *btn, size_t num_buttons)`
+  配列で定義した複数ボタンを一括で初期化します。
+
+### 使用例
+
+```c
+#include "Button.h"
+
+#define BUTTON_NUM 2
+
+void on_button_event(void *arg, void *btn)
+{
+    custom_button_t *button = (custom_button_t *)btn;
+    if (button->button_type == BUTTON_PRESS_DOWN) {
+        // 押下時の処理
+    }
+}
+
+custom_button_t Buttons[BUTTON_NUM] = {
+    { GPIO_NUM_43, BUTTON_PRESS_DOWN, 0, on_button_event },
+    { GPIO_NUM_43, BUTTON_PRESS_UP,   0, on_button_event },
+};
+
+buttons_init(Buttons, BUTTON_NUM);
+```
+
+---
+
+## ジョイスティックライブラリー (`Joystick`)
+
+ESP-IDF の `esp_adc`（oneshot モード / **ADC1 専用**）をラップし、複数軸のジョイスティックを簡単に初期化・読み取りできるライブラリです。
+
+### 主な特徴
+
+- **ADC1 ハンドルの自動共有**：内部の `static` ハンドルを初回のみ生成し、複数チャンネル（4ch 以上でも）でそのまま使い回します。
+- **自動ニュートラル計測**：初期化時に各軸の初期値を読み取り、`center_val` とデッドゾーン（`center_val ± 100`）を自動設定します。
+- **一括初期化・一括読み取り**：ボタンと同様に構造体配列で複数軸をまとめて扱えます。
+
+### 構造体 (`joystick_config_t`)
+
+| メンバ | 型 | 説明 |
+| --- | --- | --- |
+| `channel` | `adc_channel_t` | 使用する ADC1 チャンネル（例: `ADC1_GPIO3_CHANNEL`）※必須 |
+| `center_val` | `int` | 初期化時に計測されたニュートラル中央値（自動設定） |
+| `deadzone_min` | `int` | デッドゾーン下限（`center_val - 100`、自動設定） |
+| `deadzone_max` | `int` | デッドゾーン上限（`center_val + 100`、自動設定） |
+| `val` | `int` | 最新の読み取り値（12bit: `0〜4095`） |
+| `adc_handle` | `adc_oneshot_unit_handle_t` | ADC1 ハンドル（自動設定） |
+
+### API
+
+- `esp_err_t joystick_init(joystick_config_t *cfg)`
+  単一軸の ADC1 チャンネル設定とニュートラル値・デッドゾーンの初期計測を行います。
+- `esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)`
+  複数軸を一括で初期化します。
+- `esp_err_t joystick_read_raw(joystick_config_t *cfg)`
+  単一軸の ADC 値を読み取り、デッドゾーン処理を行って `cfg->val` に格納します。
+- `esp_err_t joysticks_read_raw(joystick_config_t *cfgs, size_t num_channels)`
+  複数軸を一括で読み取り、各要素の `val` を更新します。
+
+### 使用例
+
+`enum` で軸に名前を付けておくと、添字の可読性を保ちつつ一括読み取りが使えます。
+
+```c
+#include "Joystick.h"
+
+typedef enum {
+    JOY_LX,
+    JOY_LY,
+    JOY_RX,
+    JOY_RY,
+    JOY_NUM
+} joystick_id_t;
+
+joystick_config_t Joysticks[JOY_NUM] = {
+    [JOY_LX] = { .channel = ADC1_GPIO3_CHANNEL },
+    [JOY_LY] = { .channel = ADC1_GPIO4_CHANNEL },
+    [JOY_RX] = { .channel = ADC1_GPIO5_CHANNEL },
+    [JOY_RY] = { .channel = ADC1_GPIO6_CHANNEL },
+};
+
+// 初期化（起動時はスティックに触れずニュートラル状態にしておくこと）
+joysticks_init(Joysticks, JOY_NUM);
+
+// 一括読み取り
+joysticks_read_raw(Joysticks, JOY_NUM);
+int lx = Joysticks[JOY_LX].val;
+int ly = Joysticks[JOY_LY].val;
+```
+
+### 注意事項
+
+- **ADC1 専用**です（Wi-Fi 等との競合を避けるため `ADC_UNIT_1` 固定となっています）。
+- `joystick_init` / `joysticks_init` 実行時の入力値がニュートラル基準になるため、初期化時はスティックを倒さないようにしてください。
+- ADC の設定は `ADC_ATTEN_DB_12` / `ADC_BITWIDTH_12`（0〜4095）固定です。

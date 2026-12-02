@@ -14,9 +14,9 @@ esp_err_t button_init(custom_button_t *btn) {
         .gpio_num = btn->gpio_num,
         .active_level = btn->active_level,
     };
-    button_handle_t handle;
+    button_handle_t handle = NULL;
     esp_err_t ret = iot_button_new_gpio_device(&btn_cfg, &gpio_cfg, &handle);
-    if(NULL == handle) {
+    if (ret != ESP_OK || handle == NULL) {
         ESP_LOGE(TAG, "ボタンの初期化に失敗しました: GPIO%d, エラーコード: %s", btn->gpio_num, esp_err_to_name(ret));
         return ESP_FAIL;
     }

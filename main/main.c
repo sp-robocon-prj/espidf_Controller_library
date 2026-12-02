@@ -1,7 +1,6 @@
 #define LOG_LOCAL_LEVEL ESP_LOG_NONE //ログレベル変更
 #include "esp_log.h"
 #include <stdio.h>
-#include "esp_log.h"
 #include "driver/gpio.h"
 #include "Button.h"
 #include "Joystick.h"
@@ -43,9 +42,12 @@ typedef enum {
     JOY_RY,
     JOY_NUM // 自動で要素数になる
 } joystick_id_t;
+// ジョイスティックの設定を定義
 joystick_config_t Joysticks[JOY_NUM] = {
     [JOY_LX] = {ADC1_GPIO3_CHANNEL}, // X軸
-    [JOY_LY] = {ADC1_GPIO4_CHANNEL}  // Y軸
+    [JOY_LY] = {ADC1_GPIO4_CHANNEL}, // Y軸
+    [JOY_RX] = {ADC1_GPIO5_CHANNEL}, // X軸
+    [JOY_RY] = {ADC1_GPIO6_CHANNEL}  // Y軸
 };
 
 void app_main(void)
@@ -54,5 +56,9 @@ void app_main(void)
     buttons_init(Buttons, BUTTON_NUM);  // ボタンの初期化
     joysticks_init(Joysticks, JOY_NUM);// ジョイスティックの初期化
     joysticks_read_raw(Joysticks, JOY_NUM); // ジョイスティックの値を読み取る
-    printf("%d %d\n", Joysticks[JOY_LX].val,Joysticks[JOY_LY].val); // ジョイスティックの値を表示
+    while (1) {
+        joysticks_read_raw(Joysticks, JOY_NUM); // ジョイスティックの値を読み取る
+        vTaskDelay(pdMS_TO_TICKS(100)); // 100ms待機
+        printf("%d %d\n", Joysticks[JOY_LX].val,Joysticks[JOY_LY].val); // ジョイスティックの値を表示     
+    }
 }

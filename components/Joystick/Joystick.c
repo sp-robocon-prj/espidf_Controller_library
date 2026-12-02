@@ -99,10 +99,8 @@ esp_err_t joystick_read_raw(joystick_config_t *cfg)
                  cfg->channel, esp_err_to_name(ret));
         return ret;
     }
-    if (raw < cfg->deadzone_min) {
-        raw = 2047; //4095/2　中央値
-    } else if (raw > cfg->deadzone_max) {
-        raw = 2047; //4095/2　中央値
+    if (raw >= cfg->deadzone_min && raw <= cfg->deadzone_max) {
+    raw = 2047; // もしくは cfg->center_val
     }
     cfg->val = raw;
     return ESP_OK;
