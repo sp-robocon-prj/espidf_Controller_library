@@ -62,8 +62,6 @@ esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)
     for (size_t i = 0; i < num_channels; i++) {
         esp_err_t ret = joystick_init(&cfgs[i]);
         if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "ジョイスティック[%u]の初期化に失敗しました: %s",
-                     (unsigned)i, esp_err_to_name(ret));
             return ret;
         }
     }

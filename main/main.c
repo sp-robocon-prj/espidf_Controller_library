@@ -4,6 +4,9 @@
 #include "driver/gpio.h"
 #include "Button.h"
 #include "Joystick.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
 #define BUTTON_NUM 2 // ボタンの数を定義
 static const char *TAG = "main";
 // ボタンのコールバック関数
