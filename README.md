@@ -1,17 +1,14 @@
 # espidf_Controller_library
 
 コントローラー用の**ボタン**と**ジョイスティック**の初期設定・読み取りを簡略化するための ESP-IDF コンポーネントライブラリです。
-動作例は [main/main.c](main/main.c) を参照してください。
 
 ## 構成
 
 ```text
 .
-├── components/
-│   ├── Button/      # ボタン入力コンポーネント (espressif/button ラッパー)
-│   └── Joystick/    # ジョイスティック入力コンポーネント (ADC1 oneshot)
-└── main/
-    └── main.c       # 使用例
+├── Button/      # ボタン入力コンポーネント (espressif/button ラッパー)
+└── Joystick/    # ジョイスティック入力コンポーネント (ADC1 oneshot)
+
 ```
 
 ---
