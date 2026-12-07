@@ -1,0 +1,14 @@
+version: "1.0.0"
+description: "Button and Joystick controller library for ESP-IDF"
+dependencies:
+  idf: ">=5.5.0"
+  espressif/button:
+    version: "^4.2.3"
+    require: public
+files:
+  exclude:
+    - "examples/**/*"
+    - ".github/**/*"
+    - ".devcontainer/**/*"
+    - ".vscode/**/*"
+    - ".clangd"
