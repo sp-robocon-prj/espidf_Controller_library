@@ -6,9 +6,25 @@
 
 ```text
 .
-├── Button/      # ボタン入力コンポーネント (espressif/button ラッパー)
-└── Joystick/    # ジョイスティック入力コンポーネント (ADC1 oneshot)
+├── CMakeLists.txt
+├── idf_component.yml
+├── Button.c           # ボタン入力 (espressif/button ラッパー)
+├── Joystick.c         # ジョイスティック入力 (ADC1 oneshot)
+├── include/
+│   ├── Button.h
+│   └── Joystick.h
+└── examples/
+    └── basic/         # 動作確認用サンプルプロジェクト
+```
 
+## 導入方法（`idf_component.yml`）
+
+ルート直下にコンポーネントを配置しているため、`path:` 指定なしで導入できます。
+
+```yaml
+dependencies:
+  espidf_Controller_library:
+    git: https://github.com/sp-robocon-prj/espidf_Controller_library.git
 ```
 
 ---
