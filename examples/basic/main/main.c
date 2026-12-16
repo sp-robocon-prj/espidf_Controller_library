@@ -89,12 +89,13 @@ joystick_config_t Joysticks[JOY_NUM] = {
 void app_main(void)
 {
     gpio_set_direction(LED_GPIO, GPIO_MODE_OUTPUT);
-    buttons_init(Buttons, BUTTON_NUM);     // ボタンの初期化
-    joysticks_init(Joysticks, JOY_NUM);    // ジョイスティックの初期化
-    joysticks_read_raw(Joysticks, JOY_NUM); // ジョイスティックの値を読み取る
+    buttons_init(Buttons, BUTTON_NUM);  // ボタンの初期化
+    joysticks_init(Joysticks, JOY_NUM); // ジョイスティックの初期化
     while (1) {
-        joysticks_read_raw(Joysticks, JOY_NUM); // ジョイスティックの値を読み取る
+        joysticks_read(Joysticks, JOY_NUM); // 生値(val)と正規化値(norm_val)を読み取る
+        printf("LX: raw=%d norm=%d | LY: raw=%d norm=%d\n",
+               Joysticks[JOY_LX].val, Joysticks[JOY_LX].norm_val,
+               Joysticks[JOY_LY].val, Joysticks[JOY_LY].norm_val);
         vTaskDelay(pdMS_TO_TICKS(100)); // 100ms待機
-        printf("%d %d\n", Joysticks[JOY_LX].val, Joysticks[JOY_LY].val); // ジョイスティックの値を表示
     }
 }
