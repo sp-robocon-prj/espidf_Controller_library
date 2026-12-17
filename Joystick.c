@@ -15,7 +15,7 @@ static int joystick_normalize(const joystick_config_t *cfg, int raw)
     }
 
     if (raw > cfg->deadzone_max) {
-        int span = JOYSTICK_ADC_MAX - cfg->deadzone_max;
+        int span = cfg->adc_max - cfg->deadzone_max;
         if (span <= 0) {
             return JOYSTICK_NORM_MAX;
         }
@@ -27,7 +27,7 @@ static int joystick_normalize(const joystick_config_t *cfg, int raw)
         return (norm > JOYSTICK_NORM_MAX) ? JOYSTICK_NORM_MAX : norm;
     }
 
-    int span = cfg->deadzone_min - JOYSTICK_ADC_MIN;
+    int span = cfg->deadzone_min - cfg->adc_min;
     if (span <= 0) {
         return JOYSTICK_NORM_MIN;
     }
@@ -49,12 +49,26 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (cfg->deadzone < 0 || cfg->deadzone > JOYSTICK_ADC_MAX) {
+    if (cfg->adc_min < JOYSTICK_DEFAULT_ADC_MIN || cfg->adc_min > JOYSTICK_DEFAULT_ADC_MAX) {
+        ESP_LOGE(TAG, "ADC最小値が不正です: %d", cfg->adc_min);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->adc_max < JOYSTICK_DEFAULT_ADC_MIN || cfg->adc_max > JOYSTICK_DEFAULT_ADC_MAX) {
+        ESP_LOGE(TAG, "ADC最大値が不正です: %d", cfg->adc_max);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->deadzone < JOYSTICK_DEFAULT_ADC_MIN || cfg->deadzone > JOYSTICK_DEFAULT_ADC_MAX) {
         ESP_LOGE(TAG, "デッドゾーン幅が不正です: %d", cfg->deadzone);
         return ESP_ERR_INVALID_ARG;
     }
     if (cfg->deadzone == 0) {
         cfg->deadzone = JOYSTICK_DEFAULT_DEADZONE;
+    }
+    if (cfg->adc_min == 0) {
+        cfg->adc_min = JOYSTICK_DEFAULT_ADC_MIN;
+    }
+    if (cfg->adc_max == 0) {
+        cfg->adc_max = JOYSTICK_DEFAULT_ADC_MAX;
     }
 
     if (s_adc1_handle == NULL) {
@@ -88,12 +102,12 @@ esp_err_t joystick_init(joystick_config_t *cfg)
     cfg->adc_handle = s_adc1_handle;
     ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
     cfg->deadzone_min = cfg->center_val - cfg->deadzone;
-    if (cfg->deadzone_min < JOYSTICK_ADC_MIN) {
-        cfg->deadzone_min = JOYSTICK_ADC_MIN;
+    if (cfg->deadzone_min < JOYSTICK_DEFAULT_ADC_MIN) {
+        cfg->deadzone_min = JOYSTICK_DEFAULT_ADC_MIN;
     }
     cfg->deadzone_max = cfg->center_val + cfg->deadzone;
-    if (cfg->deadzone_max > JOYSTICK_ADC_MAX) {
-        cfg->deadzone_max = JOYSTICK_ADC_MAX;
+    if (cfg->deadzone_max > JOYSTICK_DEFAULT_ADC_MAX) {
+        cfg->deadzone_max = JOYSTICK_DEFAULT_ADC_MAX;
     }
 
     cfg->val = cfg->center_val;
