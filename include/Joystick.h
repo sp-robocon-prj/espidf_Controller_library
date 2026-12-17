@@ -9,8 +9,8 @@ extern "C" {
 #include "esp_adc/adc_oneshot.h"
 #include "soc/adc_channel.h"
 
-#define JOYSTICK_ADC_MIN            0      ///< 12bit ADCの最小生値
-#define JOYSTICK_ADC_MAX            4095   ///< 12bit ADCの最大生値
+#define JOYSTICK_DEFAULT_ADC_MIN            0      ///< 12bit ADCの最小生値
+#define JOYSTICK_DEFAULT_ADC_MAX            4095   ///< 12bit ADCの最大生値
 #define JOYSTICK_DEFAULT_DEADZONE   100    ///< deadzone未指定(0)時に適用されるデフォルトのデッドゾーン幅
 #define JOYSTICK_NORM_MIN           (-100) ///< 正規化値の最小値
 #define JOYSTICK_NORM_MAX           100    ///< 正規化値の最大値
@@ -21,6 +21,8 @@ extern "C" {
 typedef struct {
     adc_channel_t channel;                 ///< ジョイスティックのADCチャンネル (ADC_UNIT_1)
     int deadzone;                          ///< デッドゾーン幅 (0または未指定時はデフォルト100を使用)
+    int adc_min;                           ///< ジョイスティックのADC生値の最小値 (0または未指定時はデフォルトの0を使用)
+    int adc_max;                           ///< ジョイスティックのADC生値の最大値 (0または未指定時はデフォルトの4095を使用)
     int center_val;                        ///< ジョイスティックのニュートラル中央値(初回起動時に計測した値)
     int deadzone_min;                      ///< ジョイスティックのデッドゾーンの下限値 (初期化時に自動設定)
     int deadzone_max;                      ///< ジョイスティックのデッドゾーンの上限値 (初期化時に自動設定)

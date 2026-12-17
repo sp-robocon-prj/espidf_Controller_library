@@ -15,7 +15,7 @@ static int joystick_normalize(const joystick_config_t *cfg, int raw)
     }
 
     if (raw > cfg->deadzone_max) {
-        int span = JOYSTICK_ADC_MAX - cfg->deadzone_max;
+        int span = cfg->adc_max - cfg->deadzone_max;
         if (span <= 0) {
             return JOYSTICK_NORM_MAX;
         }
@@ -27,7 +27,7 @@ static int joystick_normalize(const joystick_config_t *cfg, int raw)
         return (norm > JOYSTICK_NORM_MAX) ? JOYSTICK_NORM_MAX : norm;
     }
 
-    int span = cfg->deadzone_min - JOYSTICK_ADC_MIN;
+    int span = cfg->deadzone_min - cfg->adc_min;
     if (span <= 0) {
         return JOYSTICK_NORM_MIN;
     }
@@ -48,15 +48,30 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         ESP_LOGE(TAG, "ジョイスティック設定ポインタがNULLです");
         return ESP_ERR_INVALID_ARG;
     }
-
-    if (cfg->deadzone < 0 || cfg->deadzone > JOYSTICK_ADC_MAX) {
+    int adc_min = cfg->adc_min;
+    int adc_max = cfg->adc_max;
+    if (cfg->adc_min < JOYSTICK_DEFAULT_ADC_MIN || cfg->adc_min > JOYSTICK_DEFAULT_ADC_MAX) {
+        ESP_LOGE(TAG, "ADC最小値が不正です: %d", cfg->adc_min);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->adc_max < JOYSTICK_DEFAULT_ADC_MIN || cfg->adc_max > JOYSTICK_DEFAULT_ADC_MAX) {
+        ESP_LOGE(TAG, "ADC最大値が不正です: %d", cfg->adc_max);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->deadzone < JOYSTICK_DEFAULT_ADC_MIN || cfg->deadzone > JOYSTICK_DEFAULT_ADC_MAX) {
         ESP_LOGE(TAG, "デッドゾーン幅が不正です: %d", cfg->deadzone);
         return ESP_ERR_INVALID_ARG;
     }
-    if (cfg->deadzone == 0) {
-        cfg->deadzone = JOYSTICK_DEFAULT_DEADZONE;
+    if (cfg->adc_min == 0) {
+        adc_min = JOYSTICK_DEFAULT_ADC_MIN;
     }
-
+    if (cfg->adc_max == 0) {
+        adc_max = JOYSTICK_DEFAULT_ADC_MAX;
+    }
+    if (adc_min >= adc_max){
+        ESP_LOGE(TAG, "ADC最小値が最大値以上です: min=%d max=%d", adc_min, adc_max);
+        return ESP_ERR_INVALID_ARG;
+    }
     if (s_adc1_handle == NULL) {
         adc_oneshot_unit_init_cfg_t init_config = {
             .unit_id = ADC_UNIT_1,
@@ -80,20 +95,37 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         ESP_LOGE(TAG, "ADC1 CH%dの設定に失敗しました: %s", cfg->channel, esp_err_to_name(ret));
         return ret;
     }
-    esp_err_t read_ret = adc_oneshot_read(s_adc1_handle, cfg->channel, &cfg->center_val);
-    if (read_ret != ESP_OK) {
-        ESP_LOGE(TAG, "ジョイスティックのニュートラル値の読み取りに失敗しました: %s", esp_err_to_name(read_ret));
-        return read_ret;
+    int center_val = 0;
+    int center_count = 0;
+    int center_average = 0;
+    for (int i = 0; i < 10; i++) {
+        esp_err_t read_ret = adc_oneshot_read(s_adc1_handle, cfg->channel, &center_val);
+        if (read_ret != ESP_OK) {
+            ESP_LOGE(TAG, "ジョイスティックのニュートラル値の読み取りに失敗しました: %s", esp_err_to_name(read_ret));
+            return read_ret;
+        }
+        center_count += center_val;
+    }
+    center_average = center_count / 10;
+    if (center_average < adc_min || center_average > adc_max) {
+        ESP_LOGE(TAG, "ジョイスティックのニュートラル値がADC範囲外です: %d (ADC範囲: %d〜%d)", center_average, adc_min, adc_max);
+        return ESP_ERR_INVALID_STATE;
     }
     cfg->adc_handle = s_adc1_handle;
     ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
+    cfg->center_val = center_average;
+    if (cfg->deadzone == 0) {
+        cfg->deadzone = JOYSTICK_DEFAULT_DEADZONE;
+    }
+    cfg->adc_min = adc_min;
+    cfg->adc_max = adc_max;
     cfg->deadzone_min = cfg->center_val - cfg->deadzone;
-    if (cfg->deadzone_min < JOYSTICK_ADC_MIN) {
-        cfg->deadzone_min = JOYSTICK_ADC_MIN;
+    if (cfg->deadzone_min < cfg->adc_min) {
+        cfg->deadzone_min = cfg->adc_min;
     }
     cfg->deadzone_max = cfg->center_val + cfg->deadzone;
-    if (cfg->deadzone_max > JOYSTICK_ADC_MAX) {
-        cfg->deadzone_max = JOYSTICK_ADC_MAX;
+    if (cfg->deadzone_max > cfg->adc_max) {
+        cfg->deadzone_max = cfg->adc_max;
     }
 
     cfg->val = cfg->center_val;
@@ -121,11 +153,14 @@ esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)
 
 esp_err_t joystick_read_raw(joystick_config_t *cfg)
 {
-    if (cfg == NULL || cfg->adc_handle == NULL) {
-        ESP_LOGE(TAG, "ジョイスティックが未初期化です");
+    if (cfg == NULL) {
+        ESP_LOGE(TAG, "ジョイスティック設定ポインタがNULLです");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->adc_handle == NULL) {
+        ESP_LOGE(TAG, "ジョイスティックのADCハンドルが未初期化です");
         return ESP_ERR_INVALID_STATE;
     }
-
     int raw = 0;
     esp_err_t ret = adc_oneshot_read(cfg->adc_handle, cfg->channel, &raw);
     if (ret != ESP_OK) {
