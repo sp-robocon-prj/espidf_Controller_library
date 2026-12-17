@@ -85,7 +85,8 @@ ESP-IDF の `esp_adc`（oneshot モード / **ADC1 専用**）をラップし、
 ### 主な特徴
 
 - **ADC1 ハンドルの自動共有**：内部の `static` ハンドルを初回のみ生成し、複数チャンネル（4ch 以上でも）でそのまま使い回します。
-- **自動ニュートラル計測**：初期化時に各軸の初期値を読み取り、`center_val` とデッドゾーン（`center_val ± 100`）を自動設定します。
+- **自動ニュートラル計測とデッドゾーン設定**：初期化時に各軸の初期値を読み取り、`center_val` とデッドゾーン（`center_val ± deadzone`、未指定時は `100`）を自動設定します。
+- **生値と正規化値（`-100〜100`）の両対応**：純粋な ADC 生値（`val`）に加え、デッドゾーン境界から端（`0` / `4095`）までを段差なく滑らかに `-100〜100` へリマップした正規化値（`norm_val`）を取得できます。
 - **一括初期化・一括読み取り**：ボタンと同様に構造体配列で複数軸をまとめて扱えます。
 
 ### 構造体 (`joystick_config_t`)
@@ -93,10 +94,12 @@ ESP-IDF の `esp_adc`（oneshot モード / **ADC1 専用**）をラップし、
 | メンバ | 型 | 説明 |
 | --- | --- | --- |
 | `channel` | `adc_channel_t` | 使用する ADC1 チャンネル（例: `ADC1_GPIO3_CHANNEL`）※必須 |
+| `deadzone` | `int` | デッドゾーン幅（任意。`0` または未指定時はデフォルト `100`） |
 | `center_val` | `int` | 初期化時に計測されたニュートラル中央値（自動設定） |
-| `deadzone_min` | `int` | デッドゾーン下限（`center_val - 100`、自動設定） |
-| `deadzone_max` | `int` | デッドゾーン上限（`center_val + 100`、自動設定） |
-| `val` | `int` | 最新の読み取り値（12bit: `0〜4095`） |
+| `deadzone_min` | `int` | デッドゾーン下限（`center_val - deadzone`、自動設定） |
+| `deadzone_max` | `int` | デッドゾーン上限（`center_val + deadzone`、自動設定） |
+| `val` | `int` | 最新の ADC 生値（12bit: `0〜4095`、デッドゾーン未適用） |
+| `norm_val` | `int` | デッドゾーン適用済みの正規化値（`-100〜100`） |
 | `adc_handle` | `adc_oneshot_unit_handle_t` | ADC1 ハンドル（自動設定） |
 
 ### API
@@ -106,9 +109,13 @@ ESP-IDF の `esp_adc`（oneshot モード / **ADC1 専用**）をラップし、
 - `esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)`
   複数軸を一括で初期化します。
 - `esp_err_t joystick_read_raw(joystick_config_t *cfg)`
-  単一軸の ADC 値を読み取り、デッドゾーン処理を行って `cfg->val` に格納します。
+  単一軸の純粋な ADC 生値（デッドゾーンなし）を読み取り、`cfg->val` に格納します。
 - `esp_err_t joysticks_read_raw(joystick_config_t *cfgs, size_t num_channels)`
-  複数軸を一括で読み取り、各要素の `val` を更新します。
+  複数軸の純粋な ADC 生値（デッドゾーンなし）を一括で読み取り、各要素の `val` を更新します。
+- `esp_err_t joystick_read(joystick_config_t *cfg)`
+  単一軸を読み取り、ADC 生値（`cfg->val`）とデッドゾーン適用済みの正規化値（`cfg->norm_val`: `-100〜100`）の両方を更新します。
+- `esp_err_t joysticks_read(joystick_config_t *cfgs, size_t num_channels)`
+  複数軸を一括で読み取り、各要素の `val` と `norm_val` を更新します。
 
 ### 使用例
 
@@ -126,8 +133,8 @@ typedef enum {
 } joystick_id_t;
 
 joystick_config_t Joysticks[JOY_NUM] = {
-    [JOY_LX] = { .channel = ADC1_GPIO3_CHANNEL },
-    [JOY_LY] = { .channel = ADC1_GPIO4_CHANNEL },
+    [JOY_LX] = { .channel = ADC1_GPIO3_CHANNEL },                  // deadzone はデフォルト 100
+    [JOY_LY] = { .channel = ADC1_GPIO4_CHANNEL, .deadzone = 150 }, // 軸ごとに個別指定も可能
     [JOY_RX] = { .channel = ADC1_GPIO5_CHANNEL },
     [JOY_RY] = { .channel = ADC1_GPIO6_CHANNEL },
 };
@@ -135,10 +142,14 @@ joystick_config_t Joysticks[JOY_NUM] = {
 // 初期化（起動時はスティックに触れずニュートラル状態にしておくこと）
 joysticks_init(Joysticks, JOY_NUM);
 
-// 一括読み取り
+// 生値と正規化値(-100〜100)を一括読み取り
+joysticks_read(Joysticks, JOY_NUM);
+int lx_raw  = Joysticks[JOY_LX].val;
+int lx_norm = Joysticks[JOY_LX].norm_val;
+
+// デッドゾーンなしの生値だけ欲しい場合
 joysticks_read_raw(Joysticks, JOY_NUM);
-int lx = Joysticks[JOY_LX].val;
-int ly = Joysticks[JOY_LY].val;
+int ly_raw  = Joysticks[JOY_LY].val;
 ```
 
 ### 注意事項

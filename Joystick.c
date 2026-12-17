@@ -8,11 +8,53 @@ static const char *TAG = "Joystick";
  */
 static adc_oneshot_unit_handle_t s_adc1_handle = NULL;
 
+static int joystick_normalize(const joystick_config_t *cfg, int raw)
+{
+    if (raw >= cfg->deadzone_min && raw <= cfg->deadzone_max) {
+        return 0;
+    }
+
+    if (raw > cfg->deadzone_max) {
+        int span = JOYSTICK_ADC_MAX - cfg->deadzone_max;
+        if (span <= 0) {
+            return JOYSTICK_NORM_MAX;
+        }
+        int dist = raw - cfg->deadzone_max;
+        if (dist >= span) {
+            return JOYSTICK_NORM_MAX;
+        }
+        int norm = (dist * JOYSTICK_NORM_MAX + span / 2) / span;
+        return (norm > JOYSTICK_NORM_MAX) ? JOYSTICK_NORM_MAX : norm;
+    }
+
+    int span = cfg->deadzone_min - JOYSTICK_ADC_MIN;
+    if (span <= 0) {
+        return JOYSTICK_NORM_MIN;
+    }
+    int dist = cfg->deadzone_min - raw;
+    if (dist >= span) {
+        return JOYSTICK_NORM_MIN;
+    }
+    int mag = (dist * JOYSTICK_NORM_MAX + span / 2) / span;
+    if (mag > JOYSTICK_NORM_MAX) {
+        mag = JOYSTICK_NORM_MAX;
+    }
+    return -mag;
+}
+
 esp_err_t joystick_init(joystick_config_t *cfg)
 {
     if (cfg == NULL) {
         ESP_LOGE(TAG, "ジョイスティック設定ポインタがNULLです");
         return ESP_ERR_INVALID_ARG;
+    }
+
+    if (cfg->deadzone < 0 || cfg->deadzone > JOYSTICK_ADC_MAX) {
+        ESP_LOGE(TAG, "デッドゾーン幅が不正です: %d", cfg->deadzone);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->deadzone == 0) {
+        cfg->deadzone = JOYSTICK_DEFAULT_DEADZONE;
     }
 
     if (s_adc1_handle == NULL) {
@@ -38,16 +80,24 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         ESP_LOGE(TAG, "ADC1 CH%dの設定に失敗しました: %s", cfg->channel, esp_err_to_name(ret));
         return ret;
     }
-
-    cfg->adc_handle = s_adc1_handle;
-    ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
-    esp_err_t read_ret = adc_oneshot_read(cfg->adc_handle, cfg->channel, &cfg->center_val);
+    esp_err_t read_ret = adc_oneshot_read(s_adc1_handle, cfg->channel, &cfg->center_val);
     if (read_ret != ESP_OK) {
         ESP_LOGE(TAG, "ジョイスティックのニュートラル値の読み取りに失敗しました: %s", esp_err_to_name(read_ret));
         return read_ret;
     }
-    cfg->deadzone_min = cfg->center_val - 100;
-    cfg->deadzone_max = cfg->center_val + 100;
+    cfg->adc_handle = s_adc1_handle;
+    ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
+    cfg->deadzone_min = cfg->center_val - cfg->deadzone;
+    if (cfg->deadzone_min < JOYSTICK_ADC_MIN) {
+        cfg->deadzone_min = JOYSTICK_ADC_MIN;
+    }
+    cfg->deadzone_max = cfg->center_val + cfg->deadzone;
+    if (cfg->deadzone_max > JOYSTICK_ADC_MAX) {
+        cfg->deadzone_max = JOYSTICK_ADC_MAX;
+    }
+
+    cfg->val = cfg->center_val;
+    cfg->norm_val = 0;
     return ESP_OK;
 }
 
@@ -68,21 +118,7 @@ esp_err_t joysticks_init(joystick_config_t *cfgs, size_t num_channels)
     ESP_LOGI(TAG, "複数ジョイスティックの初期化が完了しました");
     return ESP_OK;
 }
-esp_err_t joysticks_read_raw(joystick_config_t *cfgs, size_t num_channels)
-{
-    if (cfgs == NULL || num_channels == 0) {
-        ESP_LOGE(TAG, "引数が不正です");
-        return ESP_ERR_INVALID_ARG;
-    }
 
-    for (int i = 0; i < num_channels; i++) {
-        esp_err_t ret = joystick_read_raw(&cfgs[i]);
-        if (ret != ESP_OK) {
-            return ret;
-        }
-    }
-    return ESP_OK;
-}  
 esp_err_t joystick_read_raw(joystick_config_t *cfg)
 {
     if (cfg == NULL || cfg->adc_handle == NULL) {
@@ -97,10 +133,50 @@ esp_err_t joystick_read_raw(joystick_config_t *cfg)
                  cfg->channel, esp_err_to_name(ret));
         return ret;
     }
-    if (raw >= cfg->deadzone_min && raw <= cfg->deadzone_max) {
-    raw = 2047; // もしくは cfg->center_val
-    }
+
     cfg->val = raw;
     return ESP_OK;
 }
 
+esp_err_t joysticks_read_raw(joystick_config_t *cfgs, size_t num_channels)
+{
+    if (cfgs == NULL || num_channels == 0) {
+        ESP_LOGE(TAG, "引数が不正です");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    for (size_t i = 0; i < num_channels; i++) {
+        esp_err_t ret = joystick_read_raw(&cfgs[i]);
+        if (ret != ESP_OK) {
+            return ret;
+        }
+    }
+    return ESP_OK;
+}
+
+esp_err_t joystick_read(joystick_config_t *cfg)
+{
+    esp_err_t ret = joystick_read_raw(cfg);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+
+    cfg->norm_val = joystick_normalize(cfg, cfg->val);
+    return ESP_OK;
+}
+
+esp_err_t joysticks_read(joystick_config_t *cfgs, size_t num_channels)
+{
+    if (cfgs == NULL || num_channels == 0) {
+        ESP_LOGE(TAG, "引数が不正です");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    for (size_t i = 0; i < num_channels; i++) {
+        esp_err_t ret = joystick_read(&cfgs[i]);
+        if (ret != ESP_OK) {
+            return ret;
+        }
+    }
+    return ESP_OK;
+}
