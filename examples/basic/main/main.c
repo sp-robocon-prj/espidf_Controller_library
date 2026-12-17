@@ -74,10 +74,10 @@ typedef enum {
 
 // ジョイスティックの設定を定義
 joystick_config_t Joysticks[JOY_NUM] = {
-    [JOY_LX] = { .channel = JOY_LX_CH },                                             // デフォルト (deadzone=100, 0〜4095)
+    [JOY_LX] = { .channel = JOY_LX_CH },                                             // デフォルト (deadzone=100, 0〜4095, gain=0.2)
     [JOY_LY] = { .channel = JOY_LY_CH, .deadzone = 150 },                            // デッドゾーン幅を個別指定
     [JOY_RX] = { .channel = JOY_RX_CH, .adc_min = 0, .adc_max = 4095 },              // 実測レンジに合わせて変更可 (例: 300〜3800)
-    [JOY_RY] = { .channel = JOY_RY_CH },                                             // Y軸
+    [JOY_RY] = { .channel = JOY_RY_CH, .gain = 0.5f },                               // ゲイン倍率を個別指定 (未指定時は 0.2)
 };
 
 void app_main(void)
@@ -87,12 +87,12 @@ void app_main(void)
     ESP_ERROR_CHECK(joysticks_init(Joysticks, JOY_NUM));  // ジョイスティックの初期化
 
     while (1) {
-        if (joysticks_read(Joysticks, JOY_NUM) == ESP_OK) { // 生値(val)と正規化値(norm_val)を読み取る
-            printf("LX: raw=%4d norm=%4d | LY: raw=%4d norm=%4d | RX: raw=%4d norm=%4d | RY: raw=%4d norm=%4d\n",
-                   Joysticks[JOY_LX].val, Joysticks[JOY_LX].norm_val,
-                   Joysticks[JOY_LY].val, Joysticks[JOY_LY].norm_val,
-                   Joysticks[JOY_RX].val, Joysticks[JOY_RX].norm_val,
-                   Joysticks[JOY_RY].val, Joysticks[JOY_RY].norm_val);
+        if (joysticks_read(Joysticks, JOY_NUM) == ESP_OK) { // 生値(val)・正規化値(norm_val)・ゲイン適用値(gain_val)を読み取る
+            printf("LX: raw=%4d norm=%4d gain=%4d | LY: raw=%4d norm=%4d gain=%4d | RX: raw=%4d norm=%4d gain=%4d | RY: raw=%4d norm=%4d gain=%4d\n",
+                   Joysticks[JOY_LX].val, Joysticks[JOY_LX].norm_val, Joysticks[JOY_LX].gain_val,
+                   Joysticks[JOY_LY].val, Joysticks[JOY_LY].norm_val, Joysticks[JOY_LY].gain_val,
+                   Joysticks[JOY_RX].val, Joysticks[JOY_RX].norm_val, Joysticks[JOY_RX].gain_val,
+                   Joysticks[JOY_RY].val, Joysticks[JOY_RY].norm_val, Joysticks[JOY_RY].gain_val);
         }
         vTaskDelay(pdMS_TO_TICKS(100)); // 100ms待機
     }
