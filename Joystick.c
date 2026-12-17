@@ -49,7 +49,7 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (cfg->deadzone < 0 && cfg->deadzone > JOYSTICK_ADC_MAX) {
+    if (cfg->deadzone < 0 || cfg->deadzone > JOYSTICK_ADC_MAX) {
         ESP_LOGE(TAG, "デッドゾーン幅が不正です: %d", cfg->deadzone);
         return ESP_ERR_INVALID_ARG;
     }
