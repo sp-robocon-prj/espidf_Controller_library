@@ -10,7 +10,7 @@ static adc_oneshot_unit_handle_t s_adc1_handle = NULL;
 
 static int joystick_normalize(const joystick_config_t *cfg, int raw)
 {
-    if (raw >= cfg->deadzone_min || raw <= cfg->deadzone_max) {
+    if (raw >= cfg->deadzone_min && raw <= cfg->deadzone_max) {
         return 0;
     }
 
