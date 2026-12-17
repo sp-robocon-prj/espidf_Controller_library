@@ -1,3 +1,4 @@
+#include <math.h>
 #include "Joystick.h"
 #include "esp_log.h"
 
@@ -7,6 +8,21 @@ static const char *TAG = "Joystick";
  * @brief ADC1の共有ハンドル
  */
 static adc_oneshot_unit_handle_t s_adc1_handle = NULL;
+
+static int joystick_apply_gain(int norm_val, float gain)
+{
+    if (!isfinite(gain) || gain <= 0.0f) {
+        return 0;
+    }
+    float scaled = (float)norm_val * gain;
+    if (scaled >= (float)JOYSTICK_NORM_MAX) {
+        return JOYSTICK_NORM_MAX;
+    }
+    if (scaled <= (float)JOYSTICK_NORM_MIN) {
+        return JOYSTICK_NORM_MIN;
+    }
+    return (scaled >= 0.0f) ? (int)(scaled + 0.5f) : (int)(scaled - 0.5f);
+}
 
 static int joystick_normalize(const joystick_config_t *cfg, int raw)
 {
@@ -60,6 +76,10 @@ esp_err_t joystick_init(joystick_config_t *cfg)
     }
     if (cfg->deadzone < JOYSTICK_DEFAULT_ADC_MIN || cfg->deadzone > JOYSTICK_DEFAULT_ADC_MAX) {
         ESP_LOGE(TAG, "デッドゾーン幅が不正です: %d", cfg->deadzone);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!isfinite(cfg->gain) || cfg->gain < 0.0f) {
+        ESP_LOGE(TAG, "ゲイン倍率が不正です: %f", (double)cfg->gain);
         return ESP_ERR_INVALID_ARG;
     }
     if (cfg->adc_min == 0) {
@@ -117,6 +137,9 @@ esp_err_t joystick_init(joystick_config_t *cfg)
     if (cfg->deadzone == 0) {
         cfg->deadzone = JOYSTICK_DEFAULT_DEADZONE;
     }
+    if (cfg->gain == 0.0f) {
+        cfg->gain = JOYSTICK_DEFAULT_GAIN;
+    }
     cfg->adc_min = adc_min;
     cfg->adc_max = adc_max;
     cfg->deadzone_min = cfg->center_val - cfg->deadzone;
@@ -130,6 +153,7 @@ esp_err_t joystick_init(joystick_config_t *cfg)
 
     cfg->val = cfg->center_val;
     cfg->norm_val = 0;
+    cfg->gain_val = 0;
     return ESP_OK;
 }
 
@@ -197,6 +221,7 @@ esp_err_t joystick_read(joystick_config_t *cfg)
     }
 
     cfg->norm_val = joystick_normalize(cfg, cfg->val);
+    cfg->gain_val = joystick_apply_gain(cfg->norm_val, cfg->gain);
     return ESP_OK;
 }
 
