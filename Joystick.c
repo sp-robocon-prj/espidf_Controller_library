@@ -49,7 +49,7 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (cfg->deadzone < 0) {
+    if (cfg->deadzone < 0 && cfg->deadzone > JOYSTICK_ADC_MAX) {
         ESP_LOGE(TAG, "デッドゾーン幅が不正です: %d", cfg->deadzone);
         return ESP_ERR_INVALID_ARG;
     }
@@ -81,13 +81,13 @@ esp_err_t joystick_init(joystick_config_t *cfg)
         return ret;
     }
 
-    cfg->adc_handle = s_adc1_handle;
     ESP_LOGI(TAG, "ジョイスティックを初期化しました: ADC1 CH%d", cfg->channel);
-    esp_err_t read_ret = adc_oneshot_read(cfg->adc_handle, cfg->channel, &cfg->center_val);
+    esp_err_t read_ret = adc_oneshot_read(s_adc1_handle, cfg->channel, &cfg->center_val);
     if (read_ret != ESP_OK) {
         ESP_LOGE(TAG, "ジョイスティックのニュートラル値の読み取りに失敗しました: %s", esp_err_to_name(read_ret));
         return read_ret;
     }
+    cfg->adc_handle = s_adc1_handle;
 
     cfg->deadzone_min = cfg->center_val - cfg->deadzone;
     if (cfg->deadzone_min < JOYSTICK_ADC_MIN) {
